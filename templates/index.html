@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,14 +7,30 @@
     <title>Secure Task Manager</title>
 </head>
 <body>
-
     <h1>Secure Task Manager</h1>
 
-    <p>Welcome to your task management application.</p>
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
 
-    <h2>My Tasks</h2>
+    {% if session.get("user_id") %}
+        <p>Welcome, {{ session.get("username") }}!</p>
+        <p>Role: {{ session.get("role") }}</p>
 
-    <p>Your tasks will appear here.</p>
+        <h2>My Tasks</h2>
+        <p>Your tasks will appear here.</p>
 
+        <form method="POST" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit">Logout</button>
+        </form>
+    {% else %}
+        <p>Welcome to your task management application.</p>
+        <a href="{{ url_for('register') }}">Register</a>
+        <br><br>
+        <a href="{{ url_for('login') }}">Login</a>
+    {% endif %}
 </body>
 </html>
