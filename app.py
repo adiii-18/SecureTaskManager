@@ -3,13 +3,23 @@ import os
 from functools import wraps
 
 from flask import (
-    Flask, render_template, request, redirect,
-    url_for, session, flash
+    Flask,
+    render_template,
+    request,
+    redirect,
+    url_for,
+    session,
+    flash
 )
 from flask_wtf.csrf import CSRFProtect
 
 from database import initialize_db
-from auth import register_user, get_user_by_username, verify_password
+from auth import (
+    register_user,
+    get_user_by_username,
+    verify_password
+)
+
 
 app = Flask(__name__)
 
@@ -29,6 +39,7 @@ csrf = CSRFProtect(app)
 initialize_db()
 
 
+# Authentication protection
 def login_required(route_function):
     @wraps(route_function)
     def wrapper(*args, **kwargs):
@@ -41,11 +52,33 @@ def login_required(route_function):
     return wrapper
 
 
+# Admin role protection
+def admin_required(route_function):
+    @wraps(route_function)
+    @login_required
+    def wrapper(*args, **kwargs):
+        if session.get("role") != "admin":
+            flash("Access denied. Admin privileges required.")
+            return redirect(url_for("home"))
+
+        return route_function(*args, **kwargs)
+
+    return wrapper
+
+# Admin dashboard
+@app.route("/admin")
+@admin_required
+def admin_dashboard():
+    return render_template("admin.html")
+
+
+# Homepage
 @app.route("/")
 def home():
     return render_template("index.html")
 
 
+# User registration
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
@@ -70,6 +103,7 @@ def register():
     return render_template("register.html")
 
 
+# User login
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
@@ -92,6 +126,10 @@ def login():
     return render_template("login.html")
 
 
+
+
+
+# User logout
 @app.route("/logout", methods=["POST"])
 @login_required
 def logout():

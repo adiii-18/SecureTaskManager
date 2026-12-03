@@ -49,3 +49,33 @@ def get_user_by_username(username):
 
     finally:
         connection.close()
+
+def create_admin_account(username, password):
+    if len(username) < 3 or len(username) > 30:
+        return False
+
+    if len(password) < 12:
+        return False
+
+    connection = get_db_connection()
+
+    try:
+        password_hash = hash_password(password)
+
+        connection.execute(
+            """
+            INSERT INTO users (username, password_hash, role)
+            VALUES (?, ?, 'admin')
+            """,
+            (username, password_hash)
+        )
+
+        connection.commit()
+        return True
+
+    except Exception:
+        connection.rollback()
+        return False
+
+    finally:
+        connection.close()
