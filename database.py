@@ -1,4 +1,3 @@
-import sqlite3
 
 import sqlite3
 from pathlib import Path
@@ -57,4 +56,3 @@ def initialize_db():
 
     finally:
         connection.close()
-

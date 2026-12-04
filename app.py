@@ -9,11 +9,12 @@ from flask import (
     redirect,
     url_for,
     session,
-    flash
+    flash,
+    abort
 )
 from flask_wtf.csrf import CSRFProtect
 
-from database import initialize_db
+from database import initialize_db, get_db_connection
 from auth import (
     register_user,
     get_user_by_username,
@@ -65,11 +66,47 @@ def admin_required(route_function):
 
     return wrapper
 
-# Admin dashboard
-@app.route("/admin")
-@admin_required
-def admin_dashboard():
-    return render_template("admin.html")
+
+# Record security-relevant activity
+def log_action(user_id, action, details):
+    connection = get_db_connection()
+
+    try:
+        connection.execute(
+            """
+            INSERT INTO audit_logs (user_id, action, details)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, action, details)
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+# Retrieve a task only when the current account has permission
+def get_accessible_task(task_id):
+    connection = get_db_connection()
+
+    try:
+        if session.get("role") == "admin":
+            task = connection.execute(
+                "SELECT * FROM tasks WHERE id = ?",
+                (task_id,)
+            ).fetchone()
+        else:
+            task = connection.execute(
+                """
+                SELECT * FROM tasks
+                WHERE id = ? AND user_id = ?
+                """,
+                (task_id, session["user_id"])
+            ).fetchone()
+
+        return task
+
+    finally:
+        connection.close()
 
 
 # Homepage
@@ -118,6 +155,8 @@ def login():
             session["username"] = user["username"]
             session["role"] = user["role"]
 
+            log_action(user["id"], "login", "Successful login")
+
             flash("You are now logged in.")
             return redirect(url_for("home"))
 
@@ -126,15 +165,215 @@ def login():
     return render_template("login.html")
 
 
+# View tasks
+@app.route("/tasks")
+@login_required
+def tasks():
+    connection = get_db_connection()
+
+    try:
+        if session.get("role") == "admin":
+            task_list = connection.execute(
+                """
+                SELECT tasks.*, users.username
+                FROM tasks
+                JOIN users ON tasks.user_id = users.id
+                ORDER BY tasks.created_at DESC
+                """
+            ).fetchall()
+        else:
+            task_list = connection.execute(
+                """
+                SELECT * FROM tasks
+                WHERE user_id = ?
+                ORDER BY created_at DESC
+                """,
+                (session["user_id"],)
+            ).fetchall()
+
+    finally:
+        connection.close()
+
+    return render_template("tasks.html", tasks=task_list)
 
 
+# Create a task
+@app.route("/tasks/new", methods=["GET", "POST"])
+@login_required
+def create_task():
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        description = request.form.get("description", "").strip()
 
-# User logout
+        if not title or len(title) > 100:
+            flash("Task title is required and must be under 100 characters.")
+            return redirect(url_for("create_task"))
+
+        if len(description) > 1000:
+            flash("Description must be under 1000 characters.")
+            return redirect(url_for("create_task"))
+
+        connection = get_db_connection()
+
+        try:
+            connection.execute(
+                """
+                INSERT INTO tasks (title, description, user_id)
+                VALUES (?, ?, ?)
+                """,
+                (title, description, session["user_id"])
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        log_action(
+            session["user_id"],
+            "create_task",
+            "Created a task"
+        )
+
+        flash("Task created successfully.")
+        return redirect(url_for("tasks"))
+
+    return render_template("task_form.html", task=None)
+
+
+# Edit a task
+@app.route("/tasks/<int:task_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_task(task_id):
+    task = get_accessible_task(task_id)
+
+    if task is None:
+        abort(404)
+
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        description = request.form.get("description", "").strip()
+        status = request.form.get("status", "Pending")
+
+        if not title or len(title) > 100:
+            flash("Task title is required and must be under 100 characters.")
+            return redirect(url_for("edit_task", task_id=task_id))
+
+        if len(description) > 1000:
+            flash("Description must be under 1000 characters.")
+            return redirect(url_for("edit_task", task_id=task_id))
+
+        if status not in ("Pending", "Completed"):
+            abort(400)
+
+        connection = get_db_connection()
+
+        try:
+            if session.get("role") == "admin":
+                connection.execute(
+                    """
+                    UPDATE tasks
+                    SET title = ?, description = ?, status = ?
+                    WHERE id = ?
+                    """,
+                    (title, description, status, task_id)
+                )
+            else:
+                connection.execute(
+                    """
+                    UPDATE tasks
+                    SET title = ?, description = ?, status = ?
+                    WHERE id = ? AND user_id = ?
+                    """,
+                    (title, description, status, task_id, session["user_id"])
+                )
+
+            connection.commit()
+        finally:
+            connection.close()
+
+        log_action(
+            session["user_id"],
+            "edit_task",
+            "Edited a task"
+        )
+
+        flash("Task updated successfully.")
+        return redirect(url_for("tasks"))
+
+    return render_template("task_form.html", task=task)
+
+
+# Delete a task
+@app.route("/tasks/<int:task_id>/delete", methods=["POST"])
+@login_required
+def delete_task(task_id):
+    task = get_accessible_task(task_id)
+
+    if task is None:
+        abort(404)
+
+    connection = get_db_connection()
+
+    try:
+        if session.get("role") == "admin":
+            connection.execute(
+                "DELETE FROM tasks WHERE id = ?",
+                (task_id,)
+            )
+        else:
+            connection.execute(
+                """
+                DELETE FROM tasks
+                WHERE id = ? AND user_id = ?
+                """,
+                (task_id, session["user_id"])
+            )
+
+        connection.commit()
+    finally:
+        connection.close()
+
+    log_action(
+        session["user_id"],
+        "delete_task",
+        "Deleted a task"
+    )
+
+    flash("Task deleted successfully.")
+    return redirect(url_for("tasks"))
+
+
+# Admin dashboard
+@app.route("/admin")
+@admin_required
+def admin_dashboard():
+    connection = get_db_connection()
+
+    try:
+        task_list = connection.execute(
+            """
+            SELECT tasks.*, users.username
+            FROM tasks
+            JOIN users ON tasks.user_id = users.id
+            ORDER BY tasks.created_at DESC
+            """
+        ).fetchall()
+    finally:
+        connection.close()
+
+    return render_template("admin.html", tasks=task_list)
+
+
+# Logout
 @app.route("/logout", methods=["POST"])
 @login_required
 def logout():
+    user_id = session["user_id"]
+
+    log_action(user_id, "logout", "User logged out")
+
     session.clear()
     flash("You have been logged out.")
+
     return redirect(url_for("home"))
 
 
