@@ -4,7 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard - Secure Task Manager</title>
+    <title>Admin Dashboard - TaskMate</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <h1>Admin Dashboard</h1>
@@ -19,6 +20,7 @@
     {% endwith %}
 
     <h2>All User Tasks</h2>
+    <p class="subtitle">Manage tasks across all registered users.</p>
 
     {% if tasks %}
         <table border="1" cellpadding="8">

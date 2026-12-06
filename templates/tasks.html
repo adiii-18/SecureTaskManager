@@ -4,10 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Tasks - Secure Task Manager</title>
+    <title>My Tasks - TaskMate</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <h1>Task Management</h1>
+    <p class="subtitle">Your personal workspace for managing tasks.</p>
 
     <p>Welcome, {{ session.username }}!</p>
 

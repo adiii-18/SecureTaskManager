@@ -1,0 +1,15 @@
+
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background-color: #F7F1E5;
+}
+
+h1, h2, h3 {
+    color: #5B3924;
+}
+
+.subtitle {
+    color: #A66A32;
+}

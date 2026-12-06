@@ -4,10 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Secure Task Manager</title>
+    <title>TaskMate</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-    <h1>Secure Task Manager</h1>
+    <h1>TaskMate</h1>
+    <p class="subtitle">Manage your tasks securely.</p>
 
     {% with messages = get_flashed_messages() %}
         {% for message in messages %}
@@ -33,7 +35,6 @@
         </form>
 
     {% else %}
-        <p>Manage your tasks securely.</p>
         <p><a href="{{ url_for('register') }}">Register</a></p>
         <p><a href="{{ url_for('login') }}">Login</a></p>
     {% endif %}
